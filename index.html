@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>Ragdoll Menschen</title>
+  <style>
+    :*{box-sizing:border-box} html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#10151d;font-family:Inter,system-ui,-apple-system,sans-serif;color:#fff;user-select:none}
+    canvas{display:block;width:100%;height:100%}
+    #hud{position:fixed;inset:0;pointer-events:none}
+    .topbar{position:absolute;left:18px;right:18px;top:16px;display:flex;justify-content:space-between;align-items:flex-start}
+    .brand{font-size:18px;font-weight:900;letter-spacing:.5px;text-shadow:0 2px 12px #000}
+    .brand span{color:#ffbf47}
+    .stats{display:flex;gap:8px}
+    .pill{height:38px;min-width:70px;border:1px solid rgba(255,255,255,.12);border-radius:12px;background:rgba(18,24,33,.82);backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;gap:7px;font-weight:800;font-size:13px;box-shadow:0 8px 25px rgba(0,0,0,.22)}
+    .coin{width:18px;height:18px;border-radius:50%;background:linear-gradient(135deg,#ffe082,#ff9d00);border:2px solid #fff0a8}
+    #leftControls{position:absolute;left:24px;bottom:24px;width:170px;height:170px;pointer-events:auto}
+    .stick{position:absolute;width:170px;height:170px;border-radius:50%;border:2px solid rgba(255,255,255,.15);background:rgba(20,27,37,.35);backdrop-filter:blur(5px)}
+    .stick::before,.stick::after{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(255,255,255,.12)}
+    .stick::before{width:2px;height:130px}.stick::after{width:130px;height:2px}
+    #knob{position:absolute;left:55px;top:55px;width:60px;height:60px;border-radius:50%;background:rgba(255,255,255,.88);box-shadow:0 5px 18px rgba(0,0,0,.32);border:4px solid rgba(255,255,255,.25)}
+    #rightControls{position:absolute;right:24px;bottom:24px;display:grid;grid-template-columns:72px 72px;gap:12px;pointer-events:auto}
+    .action{width:72px;height:72px;border-radius:50%;border:2px solid rgba(255,255,255,.18);background:rgba(30,38,49,.82);backdrop-filter:blur(8px);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11px;font-weight:900;box-shadow:0 8px 25px rgba(0,0,0,.28);touch-action:none}
+    .action:active,.action.on{transform:scale(.92);background:rgba(255,181,70,.9)}
+    .action i{font-style:normal;font-size:23px;line-height:23px}
+    #jump{grid-column:2}.reset{position:absolute;right:24px;bottom:184px;width:48px;height:48px;border-radius:14px;border:1px solid rgba(255,255,255,.12);background:rgba(20,27,37,.75);pointer-events:auto;font-size:20px;color:#fff}
+    #toast{position:absolute;left:50%;top:22%;transform:translate(-50%,-50%) scale(.8);padding:10px 16px;border-radius:999px;background:#fff;color:#19202a;font-weight:900;opacity:0;transition:.25s}
+    #toast.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+    @media(max-width:700px){.brand{font-size:14px}.pill{height:34px;min-width:60px}.topbar{left:10px;right:10px;top:10px}#leftControls{left:10px;bottom:12px;width:130px;height:130px}.stick{width:130px;height:130px}.stick::before{height:100px}.stick::after{width:100px}#knob{left:43px;top:43px;width:44px;height:44px}#rightControls{right:10px;bottom:12px;grid-template-columns:62px 62px}.action{width:62px;height:62px}.reset{right:10px;bottom:150px}}
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <div class="topbar"><div class="brand">RAGDOLL <span>ARENA</span></div><div class="stats"><div class="pill"><div class="coin"></div><b id="score">0</b></div><div class="pill">★ <b id="level">1</b></div></div></div>
+    <div id="leftControls"><div class="stick"></div><div id="knob"></div></div>
+    <div id="rightControls"><button class="action" id="punch"><i>✊</i>PUNCH</button><button class="action" id="jump"><i>↑</i>SPRUNG</button></div>
+    <button class="reset" id="reset">↻</button><div id="toast">ZIEL ERREICHT!</div>
+  </div>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","cannon":"https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import * as CANNON from 'cannon';
+
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x7eb4d1); scene.fog=new THREE.Fog(0x7eb4d1,18,48);
+const camera=new THREE.PerspectiveCamera(48,innerWidth/innerHeight,.1,100); camera.position.set(8,7,12);
+const renderer=new THREE.WebGLRenderer({antialias:true}); renderer.setSize(innerWidth,innerHeight); renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap; renderer.outputColorSpace=THREE.SRGBColorSpace; document.body.prepend(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xd9efff,0x6c7a52,2)); const sun=new THREE.DirectionalLight(0xfff1cf,3); sun.position.set(-8,14,8); sun.castShadow=true; sun.shadow.mapSize.set(2048,2048); sun.shadow.camera.left=-15;sun.shadow.camera.right=15;sun.shadow.camera.top=15;sun.shadow.camera.bottom=-15; scene.add(sun);
+
+const world=new CANNON.World({gravity:new CANNON.Vec3(0,-18,0)}); world.broadphase=new CANNON.SAPBroadphase(world); world.defaultContactMaterial.friction=.5;
+
+function mat(c){return new THREE.MeshStandardMaterial({color:c,roughness:.65,metalness:.05})}
+function groundMat(){const m=new CANNON.Material('ground');world.defaultContactMaterial.friction=.7;world.defaultContactMaterial.restitution=.05;return m}
+const gm=groundMat();
+
+// environment
+const floor=new CANNON.Body({mass:0,shape:new CANNON.Box(new CANNON.Vec3(14,0.25,14)),material:gm}); floor.position.set(0,-.25,0); world.addBody(floor);
+const fg=new THREE.Mesh(new THREE.BoxGeometry(28,.5,28),mat(0x668d55));fg.receiveShadow=true;fg.position.y=-.25;scene.add(fg);
+for(let i=-12;i<=12;i+=4){for(let j=-12;j<=12;j+=4){const d=new THREE.Mesh(new THREE.BoxGeometry(.035,.012,.035),mat((i+j)%8==0?0x789e61:0x5f8550));d.position.set(i+(j%2)*.01,-.002,j);d.receiveShadow=true;scene.add(d)}}
+
+// lowpoly structures
+for(let i=-1;i<=1;i++){const box=new THREE.Mesh(new THREE.BoxGeometry(3.8,.7,3.8),mat(i===0?0xd8a45d:0xb9c6cc));box.position.set(i*5,1.05,-8);box.castShadow=true;box.receiveShadow=true;scene.add(box);const phys=new CANNON.Body({mass:0,shape:new CANNON.Box(new CANNON.Vec3(1.9,.35,1.9))});phys.position.copy(box.position);world.addBody(phys)}
+const ramp=new THREE.Mesh(new THREE.BoxGeometry(5,.15,4),mat(0xc89a65));ramp.position.set(-7,.65,-1);ramp.rotation.z=.32;ramp.castShadow=true;scene.add(ramp);const rb=new CANNON.Body({mass:0,shape:new CANNON.Box(new CANNON.Vec3(2.5,.075,2))});rb.position.copy(ramp.position);rb.quaternion.setFromEuler(ramp.rotation.x,ramp.rotation.y,ramp.rotation.z);world.addBody(rb);
+
+// city backdrop
+for(let i=0;i<18;i++){const h=2+((i*7)%7)*.7;const b=new THREE.Mesh(new THREE.BoxGeometry(2,h,2),mat(i%3?0x9fb0b8:0xc5b49d));b.position.set(-20+i*2.5,h/2-1,-18-((i%3)*1.5));b.castShadow=true;scene.add(b)}
+
+const parts=[],joints=[];
+function addBody(name,pos,size,meshMat,rot=[0,0,0]){const shape=new CANNON.Box(new CANNON.Vec3(size.x/2,size.y/2,size.z/2));const body=new CANNON.Body({mass:.7,shape,linearDamping:.15,angularDamping:.25,allowSleep:true});body.position.set(...pos);body.quaternion.setFromEuler(...rot);body.name=name;world.addBody(body);const mesh=new THREE.Mesh(new THREE.BoxGeometry(size.x,size.y,size.z),meshMat);mesh.castShadow=true;mesh.receiveShadow=true;scene.add(mesh);const p={body,mesh,name};parts.push(p);return p}
+
+function makeRagdoll(x,z,color=0xef9a67){
+ const shirt=mat(color),skin=mat(0xf0b28e),pants=mat(0x3d4d68),shoe=mat(0xf1eee6);
+ const torso=addBody('torso',[x,3.9,z],[1.15,1.55,.65],shirt);
+ const head=addBody('head',[x,5.25,z],[.82,.9,.78],skin); // neck constraint
+ const headJoint=new CANNON.PointToPointConstraint(torso.body,new CANNON.Vec3(0,.72,0),head.body,new CANNON.Vec3(0,-.42,0));world.addConstraint(headJoint);
+ const arms=[],legs=[];
+ for(const s of [-1,1]){const ua=addBody('arm',[x+s*1.05,3.85,z],[.38,1.25,.38],shirt);const la=addBody('arm',[x+s*1.05,2.55,z],[.38,1.15,.38],skin);const aj=new CANNON.PointToPointConstraint(torso.body,new CANNON.Vec3(s*.58,.45,0),ua.body,new CANNON.Vec3(0,.58,0));world.addConstraint(aj);const aj2=new CANNON.PointToPointConstraint(ua.body,new CANNON.Vec3(0,-.58,0),la.body,new CANNON.Vec3(0,.58,0));world.addConstraint(aj2);arms.push(ua,la);
+ const ul=addBody('leg',[x+s*.38,2.25,z],[.48,1.35,.48],pants);const ll=addBody('leg',[x+s*.38,.95,z],[.48,1.35,.48],pants);const foot=addBody('foot',[x+s*.38,.32,z+.18],[.58,.28,.9],shoe);const lj=new CANNON.PointToPointConstraint(torso.body,new CANNON.Vec3(s*.32,-.72,0),ul.body,new CANNON.Vec3(0,.62,0));world.addConstraint(lj);world.addConstraint(new CANNON.PointToPointConstraint(ul.body,new CANNON.Vec3(0,-.62,0),ll.body,new CANNON.Vec3(0,.62,0)));world.addConstraint(new CANNON.PointToPointConstraint(ll.body,new CANNON.Vec3(0,-.62,0),foot.body,new CANNON.Vec3(0,.1,0)));legs.push(ul,ll,foot)}
+ return {torso,head,arms,legs}
+}
+let player=makeRagdoll(0,0,0xe66850);
+let coins=[];
+function spawnCoin(x,y,z){const g=new THREE.TorusGeometry(.32,.09,8,16);const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:0xffbb35,emissive:0x6a3500,roughness:.35,metalness:.5}));m.position.set(x,y,z);m.castShadow=true;scene.add(m);const c={mesh:m,collected:false};coins.push(c)}
+[[-6,2,-4],[6,2,-3],[0,5,-7],[8,2,5],[-9,2,4]].forEach(p=>spawnCoin(...p));
+
+const keys={};let move=new THREE.Vector2(),jumpQueued=false,punchQueued=false,score=0;
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.code==='Space')jumpQueued=true;if(e.key.toLower=='f')punchQueued=true});addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+function jump(){const v=player.torso.body.velocity;v.y=7;player.torso.body.applyImpulse(new CANNON.Vec3((Math.random()-.5)*1,0,(Math.random()-.5)*1),player.torso.body.position)}
+const knob=document.querySelector('#knob'),stick=document.querySelector('.stick');let joyId=null,joyOrigin={x:0,y:0};
+function joyMove(e){const r=stick.getBoundingClientRect();const cx=r.left+r.width/2,cy=r.top+r.height/2;const dx=e.clientX-cx,dy=e.clientY-cy;const len=Math.hypot(dx,dy),lim=r.width*.32,s=Math.min(len,lim),a=len?Math.atan2(dy,dx):0;move.set(Math.cos(a)*s/lim,-Math.sin(a)*s/lim);knob.style.transform=`translate(${Math.cos(a)*s}px,${Math.sin(a)*s}px)`}
+stick.addEventListener('pointerdown',e=>{joyId=e.pointerId;stick.setPointerCapture(e.pointerId);joyMove(e)});stick.addEventListener('pointermove',e=>{if(e.pointerId===joyId)joyMove(e)});stick.addEventListener('pointerup',()=>{joyId=null;move.set(0,0);knob.style.transform=''});
+document.querySelector('#jump').addEventListener('pointerdown',()=>{jumpQueued=true});document.querySelector('#punch').addEventListener('pointerdown',()=>{punchQueued=true});document.querySelector('#reset').addEventListener('click',()=>resetPlayer());
+
+function resetPlayer(){if(player){player.parts?.forEach;const pos=player.torso.body.position;pos.set(0,4,2);player.torso.body.velocity.set(0,0,0);player.torso.body.angularVelocity.set(0,0,0)}}
+
+function animate(){requestAnimationFrame(animate);world.step(1/60);
+ let mx=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0)+move.x;
+ let mz=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0)-move.y;
+ const l=Math.hypot(mx,mz);if(l>.05){const speed=4.2,mx2=mx/l*speed,mz2=mz/l*speed;player.torso.body.applyForce(new CANNON.Vec3(mx2*8,0,mz2*8),player.torso.body.position)}
+ if(jumpQueued){jump();jumpQueued=false} if(punchQueued){for(const arm of player.arms){arm.body.applyImpulse(new CANNON.Vec3(7,1,0),arm.body.position)}punchQueued=false}
+ for(const p of parts){p.mesh.position.copy(p.body.position);p.mesh.quaternion.copy(p.body.quaternion)}
+ for(const c of coins){if(c.collected)continue;c.mesh.rotation.y+=.035;c.mesh.position.y+=Math.sin(performance.now()/300+c.mesh.position.x)*.002;const d=c.mesh.position.distanceTo(player.torso.mesh.position);if(d<1.25){c.collected=true;c.mesh.visible=false;score+=100;document.querySelector('#score').textContent=score;const t=document.querySelector('#toast');t.classList.add('show');setTimeout(()=>t.classList.remove('show'),900)}}
+ if(player.torso.body.position.y<-.8)resetPlayer();
+ const target=player.torso.body.position;camera.position.lerp(new THREE.Vector3(target.x+8,target.y+6,target.z+12),.025);camera.lookAt(target.x,target.y+1,target.z);
+ renderer.render(scene,camera)}animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script>
+</body>
+</html>
